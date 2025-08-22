@@ -1,0 +1,440 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  username  String   @unique
+  password  String
+  firstName String
+  lastName  String
+  avatar    String?
+  signature String?
+  role      String   @default("USER") // USER, ADMIN
+  isActive  Boolean  @default(true)
+  
+  // Security fields
+  isLocked            Boolean   @default(false)
+  failedLoginAttempts Int?      @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  emailVerified       Boolean   @default(false)
+  emailVerifiedAt     DateTime?
+  passwordResetToken  String?
+  passwordResetExpiry DateTime?
+  twoFactorEnabled    Boolean   @default(false)
+  twoFactorSecret     String?
+  backupCodes         String[]  @default([])
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  settings         UserSettings?
+  emailAccounts    EmailAccount[]
+  sentEmails       Email[]          @relation("SentEmails")
+  receivedEmails   UserEmail[]
+  folders          Folder[]
+  labels           Label[]
+  rules            EmailRule[]
+  contacts         Contact[]
+  sessions         UserSession[]
+  auditLogs        AuditLog[]
+  emailRecipients  EmailRecipient[]
+  securityLogs     SecurityLog[]
+  activeSessions   Session[]
+  refreshTokens    RefreshToken[]
+  notifications    Notification[]
+
+  @@map("users")
+}
+
+model UserSettings {
+  id              String  @id @default(cuid())
+  userId          String  @unique
+  theme           String  @default("light") // light, dark, auto
+  language        String  @default("en")
+  autoReply       Boolean @default(false)
+  autoReplyText   String?
+  signature       String?
+  readReceipts    Boolean @default(true)
+  showImages      Boolean @default(false)
+  conversationView Boolean @default(true)
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model EmailAccount {
+  id           String @id @default(cuid())
+  userId       String
+  email        String
+  password     String // encrypted
+  displayName  String
+  smtpHost     String
+  smtpPort     Int
+  imapHost     String
+  imapPort     Int
+  isDefault    Boolean @default(false)
+  isActive     Boolean @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("email_accounts")
+}
+
+model Email {
+  id              String    @id @default(cuid())
+  messageId       String?   @unique
+  subject         String
+  htmlContent     String?
+  textContent     String?
+  body            String?   // Plain text body
+  from            String?   // Sender email address - nullable for now
+  to              String[]  @default([]) // Recipient email addresses
+  cc              String[]  @default([])
+  bcc             String[]  @default([])
+  senderId        String
+  priority        String    @default("normal") // low, normal, high
+  isRead          Boolean   @default(false)
+  isStarred       Boolean   @default(false)
+  isImportant     Boolean   @default(false)
+  isDraft         Boolean   @default(false)
+  isSpam          Boolean   @default(false)
+  hasAttachments  Boolean   @default(false)
+  isEncrypted     Boolean   @default(false)
+  folder          String?   @default("inbox")
+  status          String    @default("DRAFT") // DRAFT, SENT, FAILED
+  threadId        String?   // For email threading
+  inReplyTo       String?   // Reference to email being replied to
+  readAt          DateTime?
+  sentAt          DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sender       User           @relation("SentEmails", fields: [senderId], references: [id], onDelete: Cascade)
+  recipients   EmailRecipient[]
+  attachments  Attachment[]
+  labels       LabelEmail[]
+  userEmails   UserEmail[]
+
+  @@index([senderId])
+  @@index([sentAt])
+  @@index([isRead, folder])
+  @@index([threadId])
+  @@index([inReplyTo])
+  @@map("emails")
+}
+
+model Attachment {
+  id          String @id @default(cuid())
+  emailId     String
+  filename    String
+  contentType String
+  size        Int
+  content     Bytes
+  isInline    Boolean @default(false)
+  contentId   String?
+  uploadedAt  DateTime @default(now())
+
+  email Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+
+  @@map("attachments")
+}
+
+model Folder {
+  id           String  @id @default(cuid())
+  userId       String
+  name         String
+  type         String  // inbox, sent, drafts, trash, spam, custom
+  color        String?
+  icon         String?
+  isSystem     Boolean @default(false)
+  parentId     String?
+  sortOrder    Int     @default(0)
+  unreadCount  Int     @default(0)
+  totalCount   Int     @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent       Folder?       @relation("FolderHierarchy", fields: [parentId], references: [id])
+  children     Folder[]      @relation("FolderHierarchy")
+
+  @@unique([userId, name])
+  @@map("folders")
+}
+
+model Label {
+  id          String @id @default(cuid())
+  userId      String
+  name        String
+  color       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  labelEmails LabelEmail[]
+
+  @@unique([userId, name])
+  @@map("labels")
+}
+
+model LabelEmail {
+  id      String @id @default(cuid())
+  labelId String
+  emailId String
+  addedAt DateTime @default(now())
+
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  email Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+
+  @@unique([labelId, emailId])
+  @@map("label_emails")
+}
+
+model EmailRule {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  isActive    Boolean  @default(true)
+  conditions  Json     // Array of conditions
+  actions     Json     // Array of actions
+  priority    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("email_rules")
+}
+
+model Contact {
+  id          String   @id @default(cuid())
+  userId      String
+  email       String
+  firstName   String?
+  lastName    String?
+  displayName String?
+  avatar      String?
+  phone       String?
+  company     String?
+  notes       String?
+  frequency   Int      @default(0) // How often we email this contact
+  lastEmailed DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, email])
+  @@map("contacts")
+}
+
+model SearchIndex {
+  id        String   @id @default(cuid())
+  emailId   String   @unique
+  content   String   // Full text content for searching
+  tokens    String[] // Processed search tokens
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tokens])
+  @@map("search_index")
+}
+
+// New models for enhanced security and functionality
+
+model EmailRecipient {
+  id      String @id @default(cuid())
+  emailId String
+  email   String
+  userId  String?
+  type    String // TO, CC, BCC
+  
+  emailEntity Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  user        User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("email_recipients")
+}
+
+model UserEmail {
+  id         String    @id @default(cuid())
+  userId     String
+  emailId    String
+  folder     String    @default("inbox")
+  isRead     Boolean   @default(false)
+  read       Boolean   @default(false) // Alias for isRead
+  isStarred  Boolean   @default(false)
+  starred    Boolean   @default(false) // Alias for isStarred
+  important  Boolean   @default(false)
+  labels     String[]  @default([])    // Array of label names
+  receivedAt DateTime  @default(now())
+  
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, emailId])
+  @@index([userId, folder])
+  @@index([userId, isRead])
+  @@index([userId, isStarred])
+  @@index([userId, important])
+  @@map("user_emails")
+}
+
+model UserSession {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  ipAddress String?
+  userAgent String?
+  isActive  Boolean  @default(true)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("user_sessions")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String   // LOGIN, LOGOUT, EMAIL_SENT, EMAIL_READ, etc.
+  resource  String?  // email ID, user ID, etc.
+  ipAddress String?
+  userAgent String?
+  metadata  Json?    // Additional context
+  timestamp DateTime @default(now())
+  
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, action])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+model SecurityLog {
+  id        String   @id @default(cuid())
+  type      String   // failed_login, rate_limit_exceeded, suspicious_activity, etc.
+  userId    String?
+  ipAddress String
+  userAgent String?
+  resource  String?  // Resource being accessed
+  severity  String   // low, medium, high, critical
+  metadata  Json?    // Additional context
+  timestamp DateTime @default(now())
+  
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([type, timestamp])
+  @@index([ipAddress, timestamp])
+  @@index([userId, timestamp])
+  @@index([severity, timestamp])
+  @@map("security_logs")
+}
+
+model SecurityAlert {
+  id         String    @id @default(cuid())
+  type       String    // Type of security event that triggered the alert
+  severity   String    // low, medium, high, critical
+  title      String
+  message    String
+  resolved   Boolean   @default(false)
+  resolvedAt DateTime?
+  resolvedBy String?
+  resolution String?
+  createdAt  DateTime  @default(now())
+
+  @@index([resolved, createdAt])
+  @@index([severity, createdAt])
+  @@map("security_alerts")
+}
+
+model BlockedIP {
+  id        String   @id @default(cuid())
+  ipAddress String   @unique
+  reason    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ipAddress])
+  @@index([expiresAt])
+  @@map("blocked_ips")
+}
+
+model Session {
+  id            String   @id @default(cuid())
+  userId        String
+  sessionToken  String   @unique
+  ipAddress     String?
+  userAgent     String?
+  isActive      Boolean  @default(true)
+  lastActivity  DateTime @default(now())
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sessionToken])
+  @@index([userId, isActive])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  isRevoked Boolean  @default(false)
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId, isRevoked])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // email_received, email_sent, email_read, system_alert, etc.
+  title     String
+  message   String
+  data      String?  // JSON string with additional data
+  priority  String   @default("normal") // low, normal, high, urgent
+  isRead    Boolean  @default(false)
+  emailId   String?  // Optional reference to related email
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@index([type, createdAt])
+  @@map("notifications")
+}

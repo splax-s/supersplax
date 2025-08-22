@@ -1,0 +1,17 @@
+# SuperSplax.com Virtual Aliases
+# Map virtual addresses to local users
+
+# Admin addresses
+admin@supersplax.com        splax
+postmaster@supersplax.com   splax
+webmaster@supersplax.com    splax
+noreply@supersplax.com      splax
+
+# Support addresses  
+support@supersplax.com      splax
+help@supersplax.com         splax
+info@supersplax.com         splax
+
+# User accounts (add as needed)
+# user@supersplax.com       splax
+# demo@supersplax.com       splax

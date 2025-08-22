@@ -1,0 +1,190 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: supersplax-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: supersplax_mail
+      POSTGRES_USER: supersplax
+      POSTGRES_PASSWORD: supersplax123
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./logs/postgres:/var/log/postgresql
+    networks:
+      - supersplax-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U supersplax -d supersplax_mail"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Kafka with lensesio/fast-data-dev (includes Zookeeper, Schema Registry, etc.)
+  kafka-cluster:
+    image: lensesio/fast-data-dev
+    container_name: supersplax-kafka-cluster
+    restart: unless-stopped
+    environment:
+      ADV_HOST: localhost
+    ports:
+      - "2181:2181"  # Zookeeper
+      - "3030:3030"  # Schema Registry UI
+      - "9092:9092"  # Kafka broker
+      - "8081:8081"  # REST Proxy
+      - "8082:8082"  # Control Center
+    networks:
+      - supersplax-network
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # Kafka UI
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: supersplax-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      kafka-cluster:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    environment:
+      DYNAMIC_CONFIG_ENABLED: 'true'
+      KAFKA_CLUSTERS_0_NAME: supersplax-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-cluster:9092
+    networks:
+      - supersplax-network
+
+  # Redis (for caching and sessions)
+  redis:
+    image: redis:7-alpine
+    container_name: supersplax-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+      - ./logs/redis:/var/log/redis
+    networks:
+      - supersplax-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Elasticsearch
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: supersplax-elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.enrollment.enabled=false
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+      - ELASTIC_PASSWORD=supersplax123
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+      - ./logs/elasticsearch:/usr/share/elasticsearch/logs
+    networks:
+      - supersplax-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # Kibana (Elasticsearch Dashboard)
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: supersplax-kibana
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - xpack.security.enabled=false
+      - XPACK_SECURITY_ENABLED=false
+    volumes:
+      - kibana_data:/usr/share/kibana/data
+    networks:
+      - supersplax-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5601/api/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+  # Logstash (for processing Kafka logs to Elasticsearch)
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: supersplax-logstash
+    restart: unless-stopped
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      kafka-cluster:
+        condition: service_healthy
+    ports:
+      - "5044:5044"
+      - "9600:9600"
+    volumes:
+      - ./logstash/pipeline:/usr/share/logstash/pipeline
+      - ./logstash/config:/usr/share/logstash/config
+      - ./logs/logstash:/usr/share/logstash/logs
+    environment:
+      - "LS_JAVA_OPTS=-Xmx1g -Xms1g"
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    networks:
+      - supersplax-network
+
+  # pgAdmin (optional - for database management)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: supersplax-pgadmin
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8083:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@supersplax.com
+      PGADMIN_DEFAULT_PASSWORD: supersplax123
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - supersplax-network
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+  elasticsearch_data:
+    driver: local
+  kibana_data:
+    driver: local
+
+networks:
+  supersplax-network:
+    driver: bridge
+    name: supersplax-mail-network

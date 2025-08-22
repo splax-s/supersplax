@@ -1,0 +1,79 @@
+{
+  "index_patterns": ["supersplax-mail-*"],
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "index.refresh_interval": "30s"
+  },
+  "mappings": {
+    "properties": {
+      "@timestamp": {
+        "type": "date"
+      },
+      "timestamp": {
+        "type": "date"
+      },
+      "type": {
+        "type": "keyword"
+      },
+      "event_category": {
+        "type": "keyword"
+      },
+      "userId": {
+        "type": "keyword"
+      },
+      "emailId": {
+        "type": "keyword"
+      },
+      "service": {
+        "type": "keyword"
+      },
+      "environment": {
+        "type": "keyword"
+      },
+      "version": {
+        "type": "keyword"
+      },
+      "level": {
+        "type": "keyword"
+      },
+      "message": {
+        "type": "text",
+        "analyzer": "standard"
+      },
+      "metadata": {
+        "type": "object",
+        "dynamic": true
+      },
+      "geoip": {
+        "properties": {
+          "location": {
+            "type": "geo_point"
+          },
+          "country_name": {
+            "type": "keyword"
+          },
+          "city_name": {
+            "type": "keyword"
+          },
+          "region_name": {
+            "type": "keyword"
+          }
+        }
+      },
+      "email_subject": {
+        "type": "text",
+        "analyzer": "standard"
+      },
+      "email_from": {
+        "type": "keyword"
+      },
+      "email_to": {
+        "type": "keyword"
+      },
+      "email_action": {
+        "type": "keyword"
+      }
+    }
+  }
+}

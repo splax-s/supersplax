@@ -1,0 +1,82 @@
+## JVM configuration
+
+# Xms represents the initial size of total heap space
+# Xmx represents the maximum size of total heap space
+
+-Xms1g
+-Xmx1g
+
+################################################################
+## Expert settings
+################################################################
+##
+## All settings below this section are considered
+## expert settings. Don't tamper with them unless
+## you understand what you are doing
+##
+
+## GC configuration
+-XX:+UseG1GC
+-XX:G1HeapRegionSize=16m
+-XX:+UseG1GC
+-XX:MaxGCPauseMillis=50
+
+## JVM temporary directory
+-Djava.io.tmpdir=${LS_TMPDIR}
+
+## locale
+-Dfile.encoding=UTF-8
+
+## basic
+
+# set the locale language
+#-Duser.language=en
+
+# set the locale country
+#-Duser.country=US
+
+# set the locale variant, if any
+#-Duser.variant=
+
+## heap dumps
+
+# generate a heap dump when an allocation from the Java heap fails
+# heap dumps are created in the working directory of the JVM
+-XX:+HeapDumpOnOutOfMemoryError
+
+# specify an alternative path for heap dumps
+# ensure the directory exists and has sufficient space
+#-XX:HeapDumpPath=${LOGSTASH_HOME}/heapdump.hprof
+
+## GC logging
+#-XX:+PrintGC
+#-XX:+PrintGCDetails
+#-XX:+PrintGCTimeStamps
+#-XX:+PrintGCApplicationStoppedTime
+#-XX:+PrintPromotionFailure
+#-XX:+UseGCLogFileRotation
+#-XX:NumberOfGCLogFiles=5
+#-XX:GCLogFileSize=100M
+#-Xloggc:${LS_GC_LOG_FILE}
+
+## JDK 9+ GC logging
+#-Xlog:gc*,gc+age=trace,safepoint:${LS_GC_LOG_FILE}:utctime,pid,tags
+#-Xlog:gc*:gc.log
+
+# Due to internationalization enhancements in JDK 9 Elasticsearch
+# needs to set the provider to COMPAT otherwise time/date parsing will break
+-Djava.locale.providers=COMPAT
+
+# Allow for TCP keep alive on sockets
+-Djava.net.preferIPv4Stack=true
+
+## Netty 4 specifics
+-Dio.netty.noUnsafe=true
+-Dio.netty.noKeySetOptimization=true
+-Dio.netty.recycler.maxCapacityPerThread=0
+-Dlog4j.shutdownHookEnabled=false
+-Dlog4j2.disable.jmx=true
+-Dlog4j.skipJansi=true
+
+## JRuby options
+-Djruby.regexp.interruptible=true
